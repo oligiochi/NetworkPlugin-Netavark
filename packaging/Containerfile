@@ -44,14 +44,14 @@ RUN git clone --depth 1 https://github.com/rd235/vdeplug4.git && cd vdeplug4 \
     && patch -p1 < /src/vdeplug4-libgen.patch \
     && mkdir build && cd build && cmake ${CMAKE_COMMON} .. && make -j"$(nproc)" && make install
 
-# 3. vde-2 with the jumbo frames patch of the Docker plugin; TUNTAP stays ON (we need vde_plug2tap)
-COPY third_party/NetworkPlugin/vde/img-src/support-for-jumbo.patch /src/
+# 3. vde-2 with jumbo frames; TUNTAP stays ON (we need vde_plug2tap).
+# VDE_MTU is the frame size of vde_switch (upstream option since 79d2cda); 16384 is the buffer size the
+# Docker plugin gets from its support-for-jumbo.patch. vde_plug2tap has its own buffer, sized by a patch.
 COPY packaging/patches/vde_plug2tap-jumbo.patch /src/
 RUN git clone --depth 1 https://github.com/virtualsquare/vde-2 && cd vde-2 \
-    && patch -p1 < /src/support-for-jumbo.patch \
     && patch -p1 < /src/vde_plug2tap-jumbo.patch \
     && mkdir build && cd build \
-    && cmake ${CMAKE_COMMON} -DENABLE_CRYPTCAB=OFF -DENABLE_VDE_OVER_NS=OFF -DENABLE_ROUTER=OFF \
+    && cmake ${CMAKE_COMMON} -DVDE_MTU=16384 -DENABLE_CRYPTCAB=OFF -DENABLE_VDE_OVER_NS=OFF -DENABLE_ROUTER=OFF \
              -DENABLE_VXLAN=OFF -DENABLE_PCAP=OFF .. \
     && make -j"$(nproc)" && make install
 
@@ -73,7 +73,8 @@ RUN for f in ${PREFIX}/bin/*; do patchelf --set-rpath '$ORIGIN/../lib' "$f" 2>/d
     for f in ${PREFIX}/lib/*.so*; do [ -L "$f" ] || patchelf --set-rpath '$ORIGIN' "$f" 2>/dev/null || true; done; \
     for f in ${PREFIX}/lib/vdeplug/*.so*; do [ -L "$f" ] || patchelf --set-rpath '$ORIGIN/..' "$f" 2>/dev/null || true; done
 
-# 6. minimal bundle: only what the plugin uses, plus licenses and the exact source revisions (VDE is GPL)
+# 6. minimal bundle: only what the plugin uses, plus licenses and the exact source revisions (VDE is GPL).
+# The sources are cloned from HEAD, so SOURCES (URL and commit of each clone) is what says what was built.
 RUN set -e; B=/bundle/katharanp; \
     mkdir -p $B/bin $B/lib/vdeplug $B/licenses; \
     cp ${PREFIX}/bin/katharanp_vde ${PREFIX}/bin/katharanp ${PREFIX}/bin/vde_switch ${PREFIX}/bin/vde_plug2tap $B/bin/; \
